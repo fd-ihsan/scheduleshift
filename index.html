@@ -9,6 +9,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#1e3a8a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/png" href="icon-192.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <title>Jadwal Shift Inalum</title>
     <style>
         /* 100% OFFLINE STYLES - Dibuat mandiri tanpa CDN eksternal */
@@ -149,6 +154,12 @@
 </head>
 <body class="antialiased">
     <div class="max-w-md mx-auto bg-white min-h-screen shadow-2xl relative flex flex-col">
+        <!-- PEMBERITAHUAN APK BARU (hanya tampil di dalam aplikasi APK) -->
+        <div id="apkUpdateBar" class="hidden" style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; background-color: #f97316; color: #ffffff; padding: 0.625rem 1rem;">
+            <div id="apkUpdateText" onclick="openReleases()" style="flex: 1; cursor: pointer; font-size: 0.8125rem; font-weight: 700; line-height: 1.3;"></div>
+            <button onclick="dismissApkUpdate()" aria-label="Tutup" style="background: rgba(0,0,0,0.2); border: none; color: #ffffff; border-radius: 9999px; width: 1.75rem; height: 1.75rem; font-weight: bold; cursor: pointer;">✕</button>
+        </div>
+
         <!-- HEADER -->
         <header>
             <div class="flex justify-between items-center">
@@ -214,6 +225,13 @@
                 <div class="flex items-center gap-2"><div style="width: 0.75rem; height: 0.75rem; border-radius: 0.25rem; background-color: #6366f1;"></div> Shift 3 (16:00 - 00:00)</div>
                 <div class="flex items-center gap-2"><div style="width: 0.75rem; height: 0.75rem; border-radius: 0.25rem; background-color: #ef4444;"></div> H (Libur / Off)</div>
             </div>
+            <div style="margin-top: 1rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem;">
+                <img src="icon-192.png" alt="" width="32" height="32" style="border-radius: 8px;">
+                <div class="text-gray-400" style="font-size: 11px; line-height: 1.3;">
+                    <div class="font-bold text-gray-600">Shift Inalum</div>
+                    <div id="appVersion"></div>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -254,6 +272,14 @@
         </div>
     </div>
 
+    <!-- NOTIFIKASI VERSI BARU -->
+    <div id="updateToast" class="fixed hidden z-100" style="left: 0; right: 0; bottom: 1rem; padding: 0 1rem; display: flex; justify-content: center;">
+        <div style="width: 100%; max-width: 24rem; background-color: #1e3a8a; color: #ffffff; border-radius: 1rem; padding: 0.75rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.3);">
+            <span class="text-sm font-semibold">Versi baru tersedia</span>
+            <button id="updateBtn" class="btn btn-orange">Perbarui</button>
+        </div>
+    </div>
+
     <!-- LOADING OVERLAY (FIX: ditambah class "flex" agar spinner benar-benar di tengah) -->
     <div id="loadingOverlay" class="fixed inset-0 hidden flex flex-col items-center justify-center z-100" style="background-color: rgba(255,255,255,0.85); backdrop-filter: blur(4px);">
         <div class="spinner"></div>
@@ -261,6 +287,10 @@
     </div>
 
     <script>
+        // NOMOR VERSI - ubah di sini setiap kali mengunggah pembaruan (mis. 1.1.0 -> 1.1.1).
+        // Nomor ini juga dipakai service worker sebagai nama cache, jadi cache lama otomatis diganti.
+        const APP_VERSION = "1.2.0";
+
         // SPREADSHEET URL
         const SPREADSHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vS8hYExc3sMn6sH_fbYVKzuCP-CEBMoYGV5aWmvLZktR_SbAzLenOoK3_w92euP1Af8TKsA1IPWstAA/pub?gid=0&single=true&output=csv";
 
@@ -591,7 +621,88 @@
             renderCalendar();
         }
 
+        // CEK VERSI BARU APK di GitHub Releases (hanya di dalam aplikasi APK)
+        const GITHUB_REPO = "fd-ihsan/scheduleshift";
+        const RELEASES_URL = "https://github.com/" + GITHUB_REPO + "/releases/latest";
+        let latestAppVersion = '';
+
+        function isNewerVersion(a, b) {
+            const pa = String(a).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+            const pb = String(b).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+            for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+                if ((pa[i] || 0) > (pb[i] || 0)) return true;
+                if ((pa[i] || 0) < (pb[i] || 0)) return false;
+            }
+            return false;
+        }
+
+        async function checkAppUpdate() {
+            const isApk = location.hostname === 'appassets.androidplatform.net';
+            // tambahkan ?tesupdate=1 di alamat untuk mencoba di browser biasa
+            if (!isApk && !/tesupdate/.test(location.search)) return;
+            try {
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 8000);
+                const res = await fetch('https://api.github.com/repos/' + GITHUB_REPO + '/releases/latest', {
+                    signal: ctrl.signal,
+                    headers: { 'Accept': 'application/vnd.github+json' }
+                });
+                clearTimeout(timer);
+                if (!res.ok) return;
+                const data = await res.json();
+                const latest = String(data.tag_name || '').replace(/^v/i, '');
+                if (!latest || !isNewerVersion(latest, APP_VERSION)) return;
+                let dismissed = '';
+                try { dismissed = localStorage.getItem('dismissedAppUpdate') || ''; } catch (e) { /* abaikan */ }
+                if (dismissed === latest) return;
+                latestAppVersion = latest;
+                document.getElementById('apkUpdateText').textContent =
+                    '🔔 Versi baru ' + latest + ' tersedia. Ketuk di sini untuk mengunduh.';
+                document.getElementById('apkUpdateBar').classList.remove('hidden');
+            } catch (e) { /* offline atau gagal: abaikan saja */ }
+        }
+
+        function openReleases() { window.location.href = RELEASES_URL; }
+
+        function dismissApkUpdate() {
+            try { localStorage.setItem('dismissedAppUpdate', latestAppVersion); } catch (e) { /* abaikan */ }
+            document.getElementById('apkUpdateBar').classList.add('hidden');
+        }
+
+        // Pasang service worker (offline + pembaruan terkontrol)
+        function showUpdateToast(worker) {
+            document.getElementById('updateToast').classList.remove('hidden');
+            document.getElementById('updateBtn').onclick = () => worker.postMessage({ type: 'SKIP_WAITING' });
+        }
+
+        function registerSW() {
+            // Di dalam aplikasi APK, file sudah ada di dalam aplikasi: service worker tidak dipakai
+            if (location.hostname === 'appassets.androidplatform.net') return;
+            if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+            const hadController = !!navigator.serviceWorker.controller;
+            let reloading = false;
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+                // Muat ulang hanya saat PEMBARUAN, bukan saat pemasangan pertama
+                if (!hadController || reloading) return;
+                reloading = true;
+                location.reload();
+            });
+            navigator.serviceWorker.register('sw.js?v=' + encodeURIComponent(APP_VERSION)).then(reg => {
+                if (reg.waiting && navigator.serviceWorker.controller) showUpdateToast(reg.waiting);
+                reg.addEventListener('updatefound', () => {
+                    const nw = reg.installing;
+                    if (!nw) return;
+                    nw.addEventListener('statechange', () => {
+                        if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdateToast(nw);
+                    });
+                });
+            }).catch(err => console.warn('SW gagal didaftarkan:', err));
+        }
+
         window.onload = () => {
+            document.getElementById('appVersion').textContent = 'Versi ' + APP_VERSION;
+            registerSW();
+            checkAppUpdate();
             renderCalendar();
             // Jalankan sync tanpa notif eror jika offline
             syncHolidays(false);
