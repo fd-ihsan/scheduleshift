@@ -47,6 +47,15 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/shift-inalum.keystore"
 
+      - name: Periksa kunci tanda tangan
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          keytool -list -keystore "$RUNNER_TEMP/shift-inalum.keystore" -storepass "$KS_PASS" -alias shiftinalum || {
+            echo "Kunci tidak bisa dibuka. Periksa secret KEYSTORE_BASE64 (harus utuh, satu baris) dan KEYSTORE_PASSWORD."
+            exit 1
+          }
+
       - name: Susun proyek Android
         run: |
           set -e
@@ -101,8 +110,8 @@ jobs:
                   applicationId 'app.shiftinalum'
                   minSdk 21
                   targetSdk 34
-                  versionCode (project.findProperty('appVersionCode') ?: '1').toInteger()
-                  versionName (project.findProperty('appVersionName') ?: '1.0.0')
+                  versionCode = Integer.parseInt((project.findProperty('appVersionCode') ?: '1').toString())
+                  versionName = (project.findProperty('appVersionName') ?: '1.0.0').toString()
               }
 
               signingConfigs {
@@ -268,7 +277,7 @@ jobs:
           KS_FILE: ${{ runner.temp }}/shift-inalum.keystore
           KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          gradle assembleRelease --no-daemon --stacktrace \
+          gradle assembleRelease --no-daemon --console=plain --stacktrace \
             -PappVersionName=${{ steps.ver.outputs.name }} \
             -PappVersionCode=${{ github.run_number }}
           cp app/build/outputs/apk/release/app-release.apk "../Shift Inalum.apk"
