@@ -70,6 +70,7 @@
             font-size: 0.75rem;
             font-weight: 700;
             transition: all 0.2s;
+            white-space: nowrap;
         }
         .btn-orange { background-color: #f97316; color: #ffffff; }
         .btn-orange:active { background-color: #ea580c; }
@@ -165,11 +166,11 @@
             <div class="flex justify-between items-center">
                 <div>
                     <h1 class="text-xl font-bold" style="letter-spacing: 0.025em;">JADWAL SHIFT</h1>
-                    <p class="text-xs" style="color: #bfdbfe; margin-top: 0.25rem;">Perpetual System (Siklus 12 Hari)</p>
+                    <p class="text-xs" style="color: #bfdbfe; margin-top: 0.25rem;">Siklus 12 Hari</p>
                 </div>
                 <div class="flex gap-2">
                     <button onclick="goToToday()" class="btn btn-orange">Hari Ini</button>
-                    <button onclick="syncHolidays(true)" class="btn btn-glass">🔄 Sync Libur</button>
+                    <button onclick="syncHolidays(true)" class="btn btn-glass">🔄 Sync</button>
                 </div>
             </div>
 
@@ -289,7 +290,7 @@
     <script>
         // NOMOR VERSI - ubah di sini setiap kali mengunggah pembaruan (mis. 1.1.0 -> 1.1.1).
         // Nomor ini juga dipakai service worker sebagai nama cache, jadi cache lama otomatis diganti.
-        const APP_VERSION = "1.2.0";
+        const APP_VERSION = "1.2.1";
 
         // SPREADSHEET URL
         const SPREADSHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vS8hYExc3sMn6sH_fbYVKzuCP-CEBMoYGV5aWmvLZktR_SbAzLenOoK3_w92euP1Af8TKsA1IPWstAA/pub?gid=0&single=true&output=csv";
